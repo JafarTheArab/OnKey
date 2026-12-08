@@ -40,16 +40,18 @@ let hearMode = false, hearStep = 0, hearTries = 0, stepOfPass = new Map(), shown
 function hearSteps() {
   const first = song.others[0];
   return [
-    { label: 'Your part, sung for you', guide: true, others: 0 },
-    { label: 'On your own (just the piano)', guide: false, others: 0 },
-    ...(first ? [{ label: `With ${first.label.toLowerCase()}`, guide: false, others: 1 }] : []),
-    ...(song.others.length > 1 ? [{ label: 'With all the other voices', guide: false, others: song.others.length }] : []),
+    { label: 'Your part, sung for you', guide: true, others: [] },
+    { label: 'On your own (just the piano)', guide: false, others: [] },
+    ...(first ? [{ label: `With ${first.label.toLowerCase()}`, guide: false, others: [0] }] : []),
+    ...(song.others.length > 1 ? [{ label: 'With all the other voices', guide: false, others: song.others.map((_, k) => k) }] : []),
   ];
 }
 /** What you hear during a pass: your guide voice, how many other voices, the piano. */
 function layersFor(a, commit = false) {
   const s = store.settings();
-  if (!hearMode) return { guide: s.guide, others: s.othersOn ? song.others.length : 0, piano: s.instruments };
+  // others: which of song.others are sung (indexes)
+  if (!hearMode) return { guide: s.guide, piano: s.instruments,
+    others: s.othersOn ? song.others.map((_, k) => k).filter((k) => !(s.voicesOff || {})[song.others[k].id]) : [] };
   if (!a) { const st = hearSteps()[Math.min(hearStep, hearSteps().length - 1)]; return { ...st, piano: true, step: hearSteps().indexOf(st) }; }
   // A pass's step is fixed when its music starts (after the count-in), so the previous time through
   // has been scored by then
@@ -65,7 +67,7 @@ const mic = new Mic({
     if (!at) return;
     const arr = frames.get(at.a.pass) || [];
     frames.set(at.a.pass, arr);
-    arr.push({ beat: at.beat, midi: r.midi, countIn: at.beat < at.a.songFrom });
+    arr.push({ beat: at.beat, midi: r.midi, countIn: at.beat < at.a.songFrom, why: r.reason });
     if (arr.length > 12000) arr.splice(0, 2000);
   },
   onStateChange(on, reason) {
@@ -139,7 +141,8 @@ function scheduleRange(ac, a, b0, b1) {
     if (!inRange(n.beat)) continue;
     const t = ctOf(a, n.beat), d = len(n.beat, n.dur);
     if (L.guide) voice(ac, 'oohs', n.midi, t, d, 1);
-    for (let k = 0; k < L.others; k++) voice(ac, 'aahs', song.others[k].midis[n.i], t, d, 0.75);
+    const ov = { soft: 0.4, medium: 0.6, full: 0.85 }[store.settings().othersVol] || 0.4;
+    for (const k of L.others) voice(ac, 'aahs', song.others[k].midis[n.i], t, d, ov);
   }
 }
 
@@ -330,12 +333,49 @@ function hearNext(p, sc) {
   }
 }
 
+/**
+ * How well OnKey could hear you while you were meant to be singing, and whether it seems to be
+ * hearing the other voices from your headphones instead (they'd show up as THEIR notes, not yours).
+ */
+function hearingReport() {
+  let total = 0, voiced = 0, quiet = 0, unclear = 0, leak = 0;
+  const fold = (d) => Math.abs(d - 12 * Math.round(d / 12));
+  for (const a of anchors) {
+    if (frames.get(a.pass)?.counted) continue;
+    const fs = frames.get(a.pass); if (!fs) continue;
+    fs.counted = true;
+    const L = layersFor(a);
+    for (const n of song.notes) {
+      const b0 = n.beat + n.dur * 0.25, b1 = n.end - n.dur * 0.1;
+      for (const f of fs) {
+        if (f.countIn || f.beat < b0 || f.beat >= b1) continue;
+        total++;
+        if (f.midi == null) { if (f.why === 'quiet') quiet++; else unclear++; continue; }
+        voiced++;
+        if (fold(f.midi - n.midi) > 0.7 && L.others.some((k) => fold(f.midi - song.others[k].midis[n.i]) < 0.5)) leak++;
+      }
+    }
+  }
+  for (const fs of frames.values()) delete fs.counted;
+  const out = [];
+  if (voiced >= 30 && leak / voiced > 0.25) {
+    out.push({ kind: 'leak', text: `OnKey seems to be hearing the other voices from your headphones: ${Math.round((100 * leak) / voiced)}% of the time it picked up one of their notes instead of yours. Try turning your headphone volume down, setting Other voices to Soft, or holding the phone a bit further from your headphones.` });
+  }
+  if (total >= 30 && voiced / total < 0.6) {
+    out.push({ kind: 'heard', text: `OnKey heard a clear note only ${Math.round((100 * voiced) / total)}% of the time you were meant to be singing. The rest was mostly ${quiet >= unclear ? 'too quiet (sing a little louder, or hold the phone closer)' : 'unclear sound (other sounds mixed in with your voice)'}.` });
+  }
+  return out;
+}
+
 // ---------- results ----------
 function showResults() {
   hidePanels();
   const sum = summarize(song, attempts, { tol, secPerBeat: secPerBeat() });
   if (!sum.total) { showMsg('Nothing to score yet: sing at least one line.', [['Start', () => { $('pMsg').hidden = true; start(part.from); }, 'primary']]); return; }
-  // Save progress: run history (for tightening the score) and per-note history (for trouble spots)
+  const heard = hearingReport(), leaked = heard.some((f) => f.kind === 'leak');
+  // Save progress: run history (for tightening the score) and per-note history (for trouble spots).
+  // Not when OnKey was mostly hearing the headphones: that run says nothing about your voice.
+  if (!leaked) {
   prog.runs.push({ date: Date.now(), score: sum.score, avgAbs: sum.avgAbs, tol, total: sum.total });
   if (prog.runs.length > 50) prog.runs.splice(0, prog.runs.length - 50);
   if (sum.total >= song.notes.length * 0.5) prog.best = Math.max(prog.best ?? 0, sum.score);
@@ -343,6 +383,7 @@ function showResults() {
     const h = (prog.noteHist[pn.i] = prog.noteHist[pn.i] || []);
     h.push(Math.round(pn.credit * 100) / 100);
     if (h.length > 6) h.shift();
+  }
   }
   if (!repeat && currentLine() >= part.to && displayBeat >= partEnd()) prog.lastLine = part.to === song.lines.length - 1 ? 0 : part.to + 1;
   store.saveSong();
@@ -352,7 +393,9 @@ function showResults() {
     (passScores.length > 1 ? `<br>each time: ${passScores.join(', ')}` : '') +
     (song.part !== 'melody' ? `<br>part: ${PART_LABELS[song.part].toLowerCase()}` : '');
   const ul = $('rFindings'); ul.innerHTML = '';
-  for (const f of sum.findings) {
+  const shown = leaked ? [...heard, { kind: 'note', text: 'So the score and details for this run aren’t really about your voice, and OnKey didn’t save them.' }]
+    : [...heard, ...sum.findings];
+  for (const f of shown) {
     const li = document.createElement('li');
     li.textContent = f.text;
     if (f.good) li.className = 'good';
@@ -420,7 +463,18 @@ function renderOptions() {
   if (sel.selectedIndex < 0) { sel.add(new Option(partName(part.from, part.to), `${part.from}-${part.to}`)); sel.value = `${part.from}-${part.to}`; }
   const tog = (id, on) => $(id).classList.toggle('on', !!on);
   tog('oRepeat', repeat || hearMode); tog('oGuide', s.guide); tog('oMetro', s.metronome); tog('oNames', s.names); tog('oAuto', s.autoSpeed);
-  tog('oOthers', s.othersOn); tog('oPiano', s.instruments); tog('oFit', s.fit); tog('oHear', hearMode);
+  tog('oOthers', s.othersOn);
+  // one switch per other voice, plus their volume
+  const pick = $('oVoicePick'); pick.innerHTML = '';
+  for (const o of song.others) {
+    const b = document.createElement('button');
+    b.textContent = o.id === 'lead' ? 'Melody (as written)' : o.label;
+    b.classList.toggle('on', !(s.voicesOff || {})[o.id]);
+    b.onclick = () => { const off = { ...(store.settings().voicesOff || {}) }; off[o.id] = !off[o.id]; store.setSetting('voicesOff', off); renderOptions(); };
+    pick.append(b);
+  }
+  $('oVoicePickRow').classList.toggle('dim', !s.othersOn);
+  for (const b of $('oVoiceVol').children) b.classList.toggle('on', b.dataset.v === (s.othersVol || 'soft')); tog('oPiano', s.instruments); tog('oFit', s.fit); tog('oHear', hearMode);
   for (const b of $('oPartSel').children) b.classList.toggle('on', b.dataset.v === (s.part || 'melody'));
   $('oOctave').classList.toggle('dim', !!s.fit);
   $('oFitNote').textContent = s.fit ? whereNotes() : '';
@@ -470,7 +524,8 @@ function notesChanged() {
 function showStartMsg(startLine) {
   showMsg([
     `${startLine ? `Starting from “${song.lines[part.from].text}”. ` : ''}${whereNotes()} Earbuds in? Tap Start: you’ll get a count-in and your starting note.`,
-    hearMode ? 'Hear my part: first your part is sung for you, then the guide drops out, then the other voices come in one at a time while you hold your line.' : '',
+    hearMode ? 'Hear my part repeats this part, one step each time: ' + hearSteps().map((st, k) => `${k + 1}. ${st.label}`).join('  ') +
+      '. It moves on when you hold your line (or after two tries).' : '',
     store.get().latency == null ? 'Tip: do “Line up timing” on the home screen once with your earbuds, so your voice lines up with the music.' : '',
     'No sound? Check the silent switch on the side of the iPhone.'].filter(Boolean),
     [['Start', () => { $('pMsg').hidden = true; hidePanels(); resetRun(); start(part.from); }, 'primary']]);
@@ -512,6 +567,7 @@ export const practiceScreen = {
     const flip = (id, key) => $(id).addEventListener('click', () => { store.setSetting(key, !store.settings()[key]); renderOptions(); });
     flip('oGuide', 'guide'); flip('oMetro', 'metronome'); flip('oNames', 'names'); flip('oAuto', 'autoSpeed');
     flip('oOthers', 'othersOn'); flip('oPiano', 'instruments');
+    $('oVoiceVol').addEventListener('click', (e) => { const v = e.target.dataset && e.target.dataset.v; if (v) { store.setSetting('othersVol', v); renderOptions(); } });
     $('oOctave').addEventListener('click', (e) => {
       const v = e.target.dataset && e.target.dataset.v; if (v == null) return;
       const oct = v === 'auto' ? null : Number(v);
@@ -591,7 +647,7 @@ function draw() {
   const r = store.get().range;
   let lo = song.low - 3, hi = Math.max(song.high + 3, lo + 14);
   const Lv = layersFor(a);
-  for (let k = 0; k < (hearMode ? song.others.length : Lv.others); k++) { const ms = song.others[k].midis; lo = Math.min(lo, Math.min(...ms) - 2); hi = Math.max(hi, Math.max(...ms) + 2); }
+  for (const k of (hearMode ? song.others.map((_, j) => j) : Lv.others)) { const ms = song.others[k].midis; lo = Math.min(lo, Math.min(...ms) - 2); hi = Math.max(hi, Math.max(...ms) + 2); }
   const LEFT = 34, nowX = LEFT + (W - LEFT) * NOW_X;
   const pxPerBeat = (W - nowX) / (VIEW_AHEAD * rate);
   const y = (m) => H - 8 - ((m - lo) / (hi - lo)) * (H - 16);
@@ -626,9 +682,9 @@ function draw() {
 
   // Other voices you can hear: faint outlines, so you can see where they go
   const L = layersFor(a);
-  if (L.others) {
+  if (L.others.length) {
     g.strokeStyle = 'rgba(200,210,235,.28)'; g.lineWidth = 1.5;
-    for (let k = 0; k < L.others; k++) {
+    for (const k of L.others) {
       const o = song.others[k];
       for (const n of song.notes) {
         const x0 = x(n.beat), x1 = x(n.end), m = o.midis[n.i];

@@ -175,3 +175,6 @@ body {
 .mic-badge { white-space: nowrap; flex: none; }
 .mic-badge .micname { display: inline-block; max-width: 150px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .p-title { flex: 1 1 auto; }
+#oVoicePickRow { flex-wrap: wrap; }
+#oVoicePick { flex-wrap: wrap; border: 0; gap: 6px; overflow: visible; flex: 1 1 auto; justify-content: flex-end; }
+#oVoicePick button { border: 1px solid var(--line); border-radius: 8px; }

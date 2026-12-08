@@ -20,3 +20,4 @@ Stage 1a (server running on 8765; run `timing-e2e` first, since the practice tes
 Stage 1b:
 - `node tests/harmony.test.mjs`: harmony a third above/below stays in key, other voices (incl. "melody as written" when you sing an octave down), piano chords, Fit my voice keeps every note in range.
 - `node tests/hear-e2e.cjs`: Hear my part, singing the harmony below on one line: step 1 your part sung + piano, step 2 piano only, step 3 + one voice, step 4 + all voices; recorded sounds load.
+- `node tests/leak-e2e.cjs`: the mic hears the melody leaking from headphones instead of you (singing harmony below): results must say OnKey is hearing the other voices, and not save the run.

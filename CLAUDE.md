@@ -30,6 +30,13 @@ The user is not a developer: plain language, exact taps, no jargon.
   moves only your part. Options: your part sung for you / other voices / piano toggles. "Hear my part": one
   pass per step (sung for you -> on your own -> + one voice -> + all voices), moves on at >= 60 or after 2 tries.
   History is kept per part (store.song('amazing-grace:below')).
+  2026-12-08 feedback: piano/oohs/harmony-below/Fit my voice all worked and sounded OK. With Other voices on,
+  OnKey barely heard him (screenshot: only a dot, no line, score 1, "Sharp"). Likely the iPhone mic hearing
+  the voices leak from his Sony headphones (his voice is quiet at the mic). Added: hearingReport() in
+  practice.js (heard-clearly %, quiet vs unclear, and LEAK = his frames matching another voice's note, not
+  his) shown at the top of results; a leaking run isn't saved. Other voices: per-voice switches
+  (settings.voicesOff) and volume Soft/Medium/Full (default Soft). Hear my part lists its steps up front.
+  He wants full-band sound (guitar, bass, drums) for imported modern songs: Stage 2, check free drum sounds.
 - Stage 2 next after 1b is confirmed (songs, MIDI import, lessons, tools). Imported MIDI harmony parts plug into
   `others`/part choice.
 - Stage 1 was estimated at 2-3 sessions; check in after 1a.
