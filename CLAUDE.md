@@ -37,6 +37,17 @@ The user is not a developer: plain language, exact taps, no jargon.
   his) shown at the top of results; a leaking run isn't saved. Other voices: per-voice switches
   (settings.voicesOff) and volume Soft/Medium/Full (default Soft). Hear my part lists its steps up front.
   He wants full-band sound (guitar, bass, drums) for imported modern songs: Stage 2, check free drum sounds.
+- **His song list (2026-12-09)**, to bring in through Stage 2 import (copyrighted: never built in, never scraped):
+  Teddy Swims: Mr. Know-It-All, Gone Gone Gone, All That Really Matters, Hammer to the Heart, The Door, Funeral,
+  You've Got Another Thing Coming, Goodbye's Been Good to You, Bad Dreams, What More Can I Say, Lose Control,
+  If You Ever Change Your Mind, Break Up in Reverse, Some Things I'll Never Know. Also: Elements (John Michael
+  Howell), Unethical (Faouzia), Love Psychosis (Jutes), Senses (Mico?), Fur Elise (Faouzia), Risk It All (Bruno
+  Mars), Her (JVKE), Voilà (Barbara Pravi), Tout c'est mon (Faouzia, title as he gave it), Let the World Burn (Chris
+  Grey), My Mind (Yebba), Wildflower (Billie Eilish), Die With a Smile (Lady Gaga & Bruno Mars), I Lost a Friend
+  (FINNEAS), Alchemy (Johnnyswim), Engravings (Ethan Bortnick), Dear Growing Up (John Michael Howell), Body
+  (Rosenfeld), All of Human Knowledge Made Us Dumb (Sophia Isella), Bleed (Connor Kauffman), Love Is Banned
+  (Gemini, as given), Golden Hour (JVKE). Plan offered: a "My songs to find" list in the app with a Find button
+  per song (opens a normal Safari search for a MIDI file), MIDI import first in Stage 2.
 - Stage 2 next after 1b is confirmed (songs, MIDI import, lessons, tools). Imported MIDI harmony parts plug into
   `others`/part choice.
 - Stage 1 was estimated at 2-3 sessions; check in after 1a.
